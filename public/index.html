@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Pro - Real-Time Chat Application</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            width: 90%;
+            max-width: 1200px;
+            height: 90vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 300px;
+            background: #2c3e50;
+            color: white;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            background: #34495e;
+            border-bottom: 2px solid #3498db;
+        }
+
+        .sidebar-header h2 {
+            color: #3498db;
+        }
+
+        .user-info {
+            padding: 15px 20px;
+            background: #34495e;
+            border-bottom: 1px solid #2c3e50;
+        }
+
+        .user-info span {
+            display: block;
+            margin-top: 5px;
+            font-size: 0.9em;
+            color: #ecf0f1;
+        }
+
+        .rooms-list, .users-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .room-item, .user-item {
+            padding: 12px;
+            margin: 5px 0;
+            background: #34495e;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .room-item:hover, .user-item:hover {
+            background: #3498db;
+        }
+
+        .room-item.active {
+            background: #3498db;
+        }
+
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-header {
+            padding: 20px;
+            background: #3498db;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background: #f8f9fa;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            padding: 12px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .message.own {
+            background: #3498db;
+            color: white;
+            margin-left: auto;
+            max-width: 70%;
+        }
+
+        .message-header {
+            font-weight: bold;
+            margin-bottom: 5px;
+            font-size: 0.9em;
+        }
+
+        .message-content {
+            word-wrap: break-word;
+        }
+
+        .message-time {
+            font-size: 0.75em;
+            opacity: 0.7;
+            margin-top: 5px;
+        }
+
+        .input-area {
+            padding: 20px;
+            background: white;
+            border-top: 2px solid #ecf0f1;
+            display: flex;
+            gap: 10px;
+        }
+
+        .input-area input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #ecf0f1;
+            border-radius: 25px;
+            font-size: 1em;
+            outline: none;
+        }
+
+        .input-area input:focus {
+            border-color: #3498db;
+        }
+
+        .input-area button {
+            padding: 12px 30px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background 0.3s;
+        }
+
+        .input-area button:hover {
+            background: #2980b9;
+        }
+
+        .login-form {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            width: 400px;
+        }
+
+        .login-form h2 {
+            margin-bottom: 30px;
+            color: #2c3e50;
+            text-align: center;
+        }
+
+        .login-form input {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border: 2px solid #ecf0f1;
+            border-radius: 8px;
+            font-size: 1em;
+        }
+
+        .login-form button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 10px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1em;
+        }
+
+        .online-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #2ecc71;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+
+        .offline-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #95a5a6;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div id="loginScreen" class="login-form">
+        <h2>Chat Pro - Login</h2>
+        <input type="text" id="loginUsername" placeholder="Username or Email" />
+        <input type="password" id="loginPassword" placeholder="Password" />
+        <button onclick="login()">Login</button>
+        <p style="text-align: center; margin-top: 20px;">
+            Don't have an account? <a href="#" onclick="showRegister()">Register</a>
+        </p>
+    </div>
+
+    <div id="registerScreen" class="login-form" style="display: none;">
+        <h2>Chat Pro - Register</h2>
+        <input type="text" id="regUsername" placeholder="Username" />
+        <input type="email" id="regEmail" placeholder="Email" />
+        <input type="password" id="regPassword" placeholder="Password" />
+        <button onclick="register()">Register</button>
+        <p style="text-align: center; margin-top: 20px;">
+            Already have an account? <a href="#" onclick="showLogin()">Login</a>
+        </p>
+    </div>
+
+    <div id="chatScreen" class="container" style="display: none;">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>💬 Chat Pro</h2>
+            </div>
+            <div class="user-info">
+                <strong id="currentUsername"></strong>
+                <span class="online-indicator"></span> Online
+            </div>
+            <div style="padding: 10px;">
+                <h3 style="margin-bottom: 10px;">Rooms</h3>
+                <div id="roomsList" class="rooms-list"></div>
+                <button onclick="createRoom()" style="width: 100%; padding: 10px; margin-top: 10px; background: #3498db; color: white; border: none; border-radius: 8px; cursor: pointer;">+ Create Room</button>
+            </div>
+            <div style="padding: 10px; border-top: 1px solid #2c3e50;">
+                <h3 style="margin-bottom: 10px;">Users</h3>
+                <div id="usersList" class="users-list"></div>
+            </div>
+        </div>
+        <div class="chat-area">
+            <div class="chat-header">
+                <h3 id="chatTitle">Select a room or user to start chatting</h3>
+                <button onclick="logout()" style="padding: 8px 15px; background: #e74c3c; color: white; border: none; border-radius: 5px; cursor: pointer;">Logout</button>
+            </div>
+            <div id="messages" class="messages"></div>
+            <div class="input-area">
+                <input type="text" id="messageInput" placeholder="Type a message..." onkeypress="handleKeyPress(event)" />
+                <button onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let currentUser = null;
+        let currentToken = null;
+        let currentRoomId = null;
+        let currentChatType = null; // 'room' or 'private'
+        let currentPrivateUserId = null;
+
+        const API_URL = 'http://localhost:5001/api';
+
+        function showLogin() {
+            document.getElementById('loginScreen').style.display = 'block';
+            document.getElementById('registerScreen').style.display = 'none';
+        }
+
+        function showRegister() {
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('registerScreen').style.display = 'block';
+        }
+
+        async function register() {
+            const username = document.getElementById('regUsername').value;
+            const email = document.getElementById('regEmail').value;
+            const password = document.getElementById('regPassword').value;
+
+            try {
+                const response = await fetch(`${API_URL}/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, email, password })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    currentToken = data.data.token;
+                    currentUser = data.data.user;
+                    initializeChat();
+                } else {
+                    alert('Registration failed: ' + data.message);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        async function login() {
+            const email = document.getElementById('loginUsername').value;
+            const password = document.getElementById('loginPassword').value;
+
+            try {
+                const response = await fetch(`${API_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    currentToken = data.data.token;
+                    currentUser = data.data.user;
+                    initializeChat();
+                } else {
+                    alert('Login failed: ' + data.message);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        function initializeChat() {
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('registerScreen').style.display = 'none';
+            document.getElementById('chatScreen').style.display = 'flex';
+            document.getElementById('currentUsername').textContent = currentUser.username;
+
+            // Connect to socket
+            socket = io('http://localhost:5001', {
+                auth: { token: currentToken }
+            });
+
+            socket.on('connect', () => {
+                console.log('Connected to server');
+                loadRooms();
+                loadUsers();
+            });
+
+            socket.on('new-message', (data) => {
+                if (currentChatType === 'room' && currentRoomId === data.message.room) {
+                    displayMessage(data.message);
+                }
+            });
+
+            socket.on('new-private-message', (data) => {
+                if (currentChatType === 'private' && currentPrivateUserId === data.message.sender._id) {
+                    displayMessage(data.message);
+                }
+            });
+
+            socket.on('user-online', (data) => {
+                loadUsers();
+            });
+
+            socket.on('user-offline', (data) => {
+                loadUsers();
+            });
+        }
+
+        async function loadRooms() {
+            try {
+                const response = await fetch(`${API_URL}/rooms`, {
+                    headers: { 'Authorization': `Bearer ${currentToken}` }
+                });
+                const data = await response.json();
+                if (data.success) {
+                    const roomsList = document.getElementById('roomsList');
+                    roomsList.innerHTML = '';
+                    data.data.forEach(room => {
+                        const roomItem = document.createElement('div');
+                        roomItem.className = 'room-item';
+                        roomItem.textContent = room.name;
+                        roomItem.onclick = () => joinRoom(room._id, room.name);
+                        roomsList.appendChild(roomItem);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading rooms:', error);
+            }
+        }
+
+        async function loadUsers() {
+            try {
+                const response = await fetch(`${API_URL}/users`, {
+                    headers: { 'Authorization': `Bearer ${currentToken}` }
+                });
+                const data = await response.json();
+                if (data.success) {
+                    const usersList = document.getElementById('usersList');
+                    usersList.innerHTML = '';
+                    data.data.forEach(user => {
+                        const userItem = document.createElement('div');
+                        userItem.className = 'user-item';
+                        const indicator = user.isOnline ? '<span class="online-indicator"></span>' : '<span class="offline-indicator"></span>';
+                        userItem.innerHTML = `${indicator} ${user.username}`;
+                        userItem.onclick = () => startPrivateChat(user._id, user.username);
+                        usersList.appendChild(userItem);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading users:', error);
+            }
+        }
+
+        async function createRoom() {
+            const roomName = prompt('Enter room name:');
+            if (!roomName) return;
+
+            try {
+                const response = await fetch(`${API_URL}/rooms`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentToken}`
+                    },
+                    body: JSON.stringify({ name: roomName })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    loadRooms();
+                    joinRoom(data.data._id, data.data.name);
+                } else {
+                    alert('Failed to create room: ' + data.message);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        async function joinRoom(roomId, roomName) {
+            currentRoomId = roomId;
+            currentChatType = 'room';
+            currentPrivateUserId = null;
+            document.getElementById('chatTitle').textContent = `Room: ${roomName}`;
+
+            // Update active room in UI
+            document.querySelectorAll('.room-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            event.target.classList.add('active');
+
+            // Load messages
+            try {
+                const response = await fetch(`${API_URL}/messages/room/${roomId}`, {
+                    headers: { 'Authorization': `Bearer ${currentToken}` }
+                });
+                const data = await response.json();
+                if (data.success) {
+                    document.getElementById('messages').innerHTML = '';
+                    data.data.forEach(message => displayMessage(message));
+                }
+            } catch (error) {
+                console.error('Error loading messages:', error);
+            }
+
+            // Join room via socket
+            socket.emit('join-room', { roomId });
+        }
+
+        async function startPrivateChat(userId, username) {
+            currentPrivateUserId = userId;
+            currentChatType = 'private';
+            currentRoomId = null;
+            document.getElementById('chatTitle').textContent = `Private Chat: ${username}`;
+
+            // Load messages
+            try {
+                const response = await fetch(`${API_URL}/messages/private/${userId}`, {
+                    headers: { 'Authorization': `Bearer ${currentToken}` }
+                });
+                const data = await response.json();
+                if (data.success) {
+                    document.getElementById('messages').innerHTML = '';
+                    data.data.forEach(message => displayMessage(message));
+                }
+            } catch (error) {
+                console.error('Error loading messages:', error);
+            }
+        }
+
+        function displayMessage(message) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            const isOwn = message.sender._id === currentUser.id || message.sender._id === currentUser._id;
+            messageDiv.className = `message ${isOwn ? 'own' : ''}`;
+            
+            const time = new Date(message.createdAt).toLocaleTimeString();
+            messageDiv.innerHTML = `
+                <div class="message-header">${message.sender.username}</div>
+                <div class="message-content">${message.content}</div>
+                <div class="message-time">${time}</div>
+            `;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const content = input.value.trim();
+            if (!content) return;
+
+            if (currentChatType === 'room' && currentRoomId) {
+                socket.emit('send-message', {
+                    roomId: currentRoomId,
+                    content
+                });
+            } else if (currentChatType === 'private' && currentPrivateUserId) {
+                socket.emit('send-private-message', {
+                    receiverId: currentPrivateUserId,
+                    content
+                });
+            } else {
+                alert('Please select a room or user to chat with');
+                return;
+            }
+
+            input.value = '';
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        function logout() {
+            if (socket) socket.disconnect();
+            currentUser = null;
+            currentToken = null;
+            document.getElementById('chatScreen').style.display = 'none';
+            document.getElementById('loginScreen').style.display = 'block';
+        }
+    </script>
+</body>
+</html>
